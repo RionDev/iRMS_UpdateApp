@@ -1,3 +1,4 @@
+import type { GuideConfig } from "@common/components/GuideTour";
 import type { TableColumn } from "@common/components/BaseTable";
 import { Button } from "@common/components/Button";
 import { Input } from "@common/components/Input";
@@ -39,6 +40,14 @@ function Check({
 
 const QC_LABEL = "ptnbuild 패턴 QC 에 씀 (qcengine · 콘솔 cfg)";
 const NEW_ENGINE_QC_NOTE = "새 엔진은 ixtehb 가 지원하지 않으면 켜도 QC 에 쓰이지 않습니다(로그 QC_ENGINE_UNUSED).";
+
+const TARGETS_GUIDE: GuideConfig = {
+  id: "update/targets",
+  steps: [
+    { target: "targets-table", title: "배포 대상", body: "켜진 엔진만 시그널이 남고 배포 트리에 들어갑니다. 편집 권한이 있으면 줄을 눌러 고치고, 사용 스위치로 켜고 끕니다. 켤 때는 GitLab 상태를 먼저 확인해 문제가 있으면 막습니다." },
+    { target: "targets-add", title: "대상 추가", body: "GitLab 프로젝트를 배포 대상으로 넣습니다. 추가한 대상은 꺼진 상태로 들어가니 확인한 뒤 켜세요." },
+  ],
+};
 
 export function TargetsPage() {
   const { theme } = useThemeStore();
@@ -137,18 +146,19 @@ export function TargetsPage() {
     /^\d+$/.test(form.project_id) && Number(form.project_id) > 0 && form.project_name.trim() && form.module_name.trim();
 
   return (
-    <PageShell title="배포 대상">
+    <PageShell title="배포 대상" guide={TARGETS_GUIDE}>
       <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
         <span style={{ flex: 1, fontSize: theme.fontSize.base, color: c.textMuted }}>
           엔진류(엔진 · 7zip) 배포 대상. autoflow 는 여기 켜진 엔진만 배포 신호를 남기고, postmark 는 켜진 엔진만 배포 트리에 넣습니다.
         </span>
         {canEdit && (
-          <Button type="button" onClick={() => setAdding(true)}>
+          <Button data-guide="targets-add" type="button" onClick={() => setAdding(true)}>
             + 대상 추가
           </Button>
         )}
       </div>
       <PagedTable
+        guide="targets-table"
         nav={staticNav(items, loading)}
         columns={columns}
         rowKey={(t) => t.project_id}

@@ -107,7 +107,7 @@ export function PatternPanel() {
   ];
 
   return (
-    <Pane title="패턴" note="ptnbuild 빌드 · QC → postmark 배포">
+    <Pane title="패턴" note="ptnbuild 빌드 · QC → postmark 배포" guide="update-pattern">
       <div
         style={{
           display: "flex",
@@ -139,7 +139,7 @@ export function PatternPanel() {
           </span>
         </div>
         {can(UpdateFeature.PATTERN_REQUEST) && (
-          <Button type="button" onClick={() => setConfirmOpen(true)} disabled={activeId !== null}>
+          <Button data-guide="update-request" type="button" onClick={() => setConfirmOpen(true)} disabled={activeId !== null}>
             빌드 · 배포 요청
           </Button>
         )}

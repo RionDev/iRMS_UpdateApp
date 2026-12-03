@@ -1,3 +1,4 @@
+import type { GuideConfig } from "@common/components/GuideTour";
 import type { TableColumn } from "@common/components/BaseTable";
 import { Drawer } from "@common/components/Drawer";
 import { Input } from "@common/components/Input";
@@ -101,6 +102,15 @@ function LogDetail({ log }: { log: LogItem }) {
   );
 }
 
+const LOGS_GUIDE: GuideConfig = {
+  id: "update/logs",
+  steps: [
+    { target: "logs-filter", title: "거르기", body: "결과(성공 · 실패 등)와 기간으로 거릅니다." },
+    { target: "logs-engine", title: "엔진 배포 기록", body: "시그널로 엔진 하나만 바뀐 배포입니다. 한 줄이 트리 전체를 한 번 내보낸 것이고, 바로 앞 성공 배포와 달라진 것만 보여 줍니다." },
+    { target: "logs-pattern", title: "패턴 배포 기록", body: "정기 · 수동 패턴 배포입니다. 줄을 누르면 그 배포에 들어간 전체 입력이 오른쪽에 열립니다." },
+  ],
+};
+
 export function LogsPage() {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -167,8 +177,8 @@ export function LogsPage() {
   ];
 
   return (
-    <PageShell title="배포 기록">
-      <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
+    <PageShell title="배포 기록" guide={LOGS_GUIDE}>
+      <div data-guide="logs-filter" style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
         <Chips ariaLabel="결과" options={RESULT_OPTIONS} value={filters.result} onChange={(v) => setFilters({ ...filters, result: v })} />
         <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
           <Input id="logs-from" type="date" aria-label="시작일" value={filters.date_from ?? ""} onChange={(e) => setFilters({ ...filters, date_from: e.target.value || undefined })} />
@@ -180,10 +190,10 @@ export function LogsPage() {
         </span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(560px, 1fr))", gap: "20px", flex: 1, minHeight: 0 }}>
-        <Pane title="엔진" note="시그널 배포 — 그 엔진 태그만 바뀌고 패턴은 앞 배포 그대로">
+        <Pane title="엔진" note="시그널 배포 — 그 엔진 태그만 바뀌고 패턴은 앞 배포 그대로" guide="logs-engine">
           <PagedTable nav={engine.nav} columns={engineCols} rowKey={(l) => l.id} onRowClick={setSelected} empty="시그널 배포 기록이 없습니다." error={engine.error} />
         </Pane>
-        <Pane title="패턴" note="정기 · 수동 배포 — archive 최신 회차(photon · BD · BFExcept)와 엔진 현재 태그">
+        <Pane title="패턴" note="정기 · 수동 배포 — archive 최신 회차(photon · BD · BFExcept)와 엔진 현재 태그" guide="logs-pattern">
           <PagedTable nav={pattern.nav} columns={patternCols} rowKey={(l) => l.id} onRowClick={setSelected} empty="정기 · 수동 배포 기록이 없습니다." error={pattern.error} />
         </Pane>
       </div>

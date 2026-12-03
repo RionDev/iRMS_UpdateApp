@@ -159,7 +159,7 @@ export function EnginePanel() {
   ];
 
   return (
-    <Pane title="엔진" note="GitLab 릴리스 → autoflow 시그널 → postmark 배포">
+    <Pane title="엔진" note="GitLab 릴리스 → autoflow 시그널 → postmark 배포" guide="update-engine">
       <CurrentStrip items={current} pipes={pipes} />
       <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap", flexShrink: 0 }}>
         <SearchSelect

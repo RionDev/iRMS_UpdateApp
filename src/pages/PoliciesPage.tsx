@@ -1,3 +1,4 @@
+import type { GuideConfig } from "@common/components/GuideTour";
 import { Button } from "@common/components/Button";
 import { useFeatures } from "@common/hooks/useFeatures";
 import { useThemeStore } from "@common/stores/themeStore";
@@ -134,6 +135,14 @@ function DaemonCard({
   );
 }
 
+const POLICIES_GUIDE: GuideConfig = {
+  id: "update/policies",
+  steps: [
+    { target: "policies-cards", title: "데몬 정책", body: "배포 데몬 3개의 설정 값입니다. 데몬이 약 1시간마다 다시 읽습니다. 🔒 는 바꿀 수 없는 값이고, 범위를 벗어난 값은 칸이 빨갛게 됩니다. 정기 배포 시각은 NpPostmark 의 DEPLOY_TIME 입니다." },
+    { target: "policies-save", title: "되돌리기 · 저장", body: "고친 값은 저장을 눌러야 들어갑니다. 저장 전에 바뀌는 값과 영향을 한 번 더 보여 줍니다. 되돌리기는 저장 전 고친 것을 모두 버립니다." },
+  ],
+};
+
 export function PoliciesPage() {
   const { theme } = useThemeStore();
   const c = theme.colors;
@@ -186,7 +195,7 @@ export function PoliciesPage() {
     setEdits((e) => ({ ...e, [service]: { ...e[service], [key]: value } }));
 
   return (
-    <PageShell title="데몬 정책">
+    <PageShell title="데몬 정책" guide={POLICIES_GUIDE}>
       <div
         style={{
           display: "flex",
@@ -214,7 +223,7 @@ export function PoliciesPage() {
             <span style={{ fontSize: theme.fontSize.sm, color: hasErrors ? c.danger : c.textMuted }}>
               {hasErrors ? `고칠 칸 ${Object.keys(errors).length}개` : `바뀐 값 ${changes.length}개`}
             </span>
-            <Button type="button" variant="secondary" onClick={() => setEdits({})} disabled={changes.length === 0 && !hasErrors}>
+            <Button data-guide="policies-save" type="button" variant="secondary" onClick={() => setEdits({})} disabled={changes.length === 0 && !hasErrors}>
               되돌리기
             </Button>
             <Button type="button" onClick={() => setConfirmOpen(true)} disabled={changes.length === 0 || hasErrors}>
@@ -229,7 +238,7 @@ export function PoliciesPage() {
         </div>
       )}
       {data && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(520px, 1fr))", gap: "16px", alignItems: "start" }}>
+        <div data-guide="policies-cards" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(520px, 1fr))", gap: "16px", alignItems: "start" }}>
           {data.services.map((d) => (
             <DaemonCard key={d.service} d={d} edits={edits} errors={errors} warnings={warnings} canEdit={canEdit} onEdit={onEdit} />
           ))}

@@ -13,6 +13,7 @@ export function PagedTable<T>({
   onRowClick,
   empty,
   error,
+  guide,
 }: {
   nav: Pick<UsePagedNavResult<T>, "items" | "loading" | "page" | "totalPages" | "total" | "totalCapped" | "hasPrev" | "hasNext" | "prev" | "next">;
   columns: TableColumn<T>[];
@@ -21,10 +22,12 @@ export function PagedTable<T>({
   empty: string;
   /** 조회 실패 문구 — 있으면 '없습니다' 대신 보인다 */
   error?: string | null;
+  /** 사용 안내 대상 이름 */
+  guide?: string;
 }) {
   const { theme } = useThemeStore();
   return (
-    <TableBlock>
+    <TableBlock guide={guide}>
       <div style={{ overflowX: "auto" }}>
         <BaseTable items={nav.items} columns={columns} rowKey={rowKey} onRowClick={onRowClick} />
       </div>
