@@ -25,6 +25,7 @@
 - ptnbuild 0.0.0.6 부터 156 명령줄 빌드도 `pattern_request` 에 `requested_by='ptnbuild build'`(ptnbuild `REQUEST_BY_CLI`)로 행을 남긴다 — `utils/cause.ts` 가 이 값 하나로만 웹 요청과 구분해 "서버 수동 빌드 #id" / "웹 수동 요청 #id · 이름" 으로 보여 준다. 웹에는 요청 취소 같은 조작이 없다
 - QC 패키지 체크 = ptnbuild 패턴 QC 에 쓸 엔진. 잠금(`qc_lock` on/off)과 안내(`qc_note`)는 BE `qc_rules.py` 가 목록 응답으로 준다 — FE 에 엔진 목록을 두지 않는다
 - 패턴 수동 요청에 force 는 없다 — 전량 예외 청크는 156 에서 `ptnbuild build --force`
+- 배포 대상 표의 켜고 끄는 칸 이름은 "배포"(publish 대상 여부). 삭제는 수정 창의 "이 대상 삭제" — 꺼진 대상만(켜져 있으면 버튼을 막고 BE 도 409), 배포 기록은 남는다
 - 배포 대상은 꺼진 채로만 추가한다. 켜기 창은 열 때 `POST /targets/{id}/check` 로 GitLab 확인 결과(버전 · FIRST 여부 · 문제)를 보여 주고, 통과 못 하면 켜기 버튼을 막는다(BE 도 다시 확인 · 409)
 
 ## 앱·기능 권한 (필수)

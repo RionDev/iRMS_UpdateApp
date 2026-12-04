@@ -10,7 +10,7 @@ import { PagedTable, staticNav } from "../components/PagedTable";
 import { PageShell } from "../components/PageShell";
 import { useLoadError } from "../hooks/useLoadError";
 import { UPDATE_APP, UpdateFeature } from "../features";
-import { checkTarget, createTarget, listTargets, updateTarget } from "../services/updateService";
+import { checkTarget, createTarget, deleteTarget, listTargets, updateTarget } from "../services/updateService";
 import type { TargetCheck, TargetCreate, TargetItem } from "../types/deploy";
 import { errorMessage, InputError } from "../utils/error";
 
@@ -44,7 +44,7 @@ const NEW_ENGINE_QC_NOTE = "새 엔진은 ixtehb 가 지원하지 않으면 켜�
 const TARGETS_GUIDE: GuideConfig = {
   id: "update/targets",
   steps: [
-    { target: "targets-table", title: "배포 대상", body: "켜진 엔진만 시그널이 남고 배포 트리에 들어갑니다. 편집 권한이 있으면 줄을 눌러 고치고, 사용 스위치로 켜고 끕니다. 켤 때는 GitLab 상태를 먼저 확인해 문제가 있으면 막습니다." },
+    { target: "targets-table", title: "배포 대상", body: "켜진 엔진만 시그널이 남고 배포 트리에 들어갑니다. 편집 권한이 있으면 줄을 눌러 고치거나 지우고(꺼진 대상만), 배포 스위치로 켜고 끕니다. 켤 때는 GitLab 상태를 먼저 확인해 문제가 있으면 막습니다." },
     { target: "targets-add", title: "대상 추가", body: "GitLab 프로젝트를 배포 대상으로 넣습니다. 추가한 대상은 꺼진 상태로 들어가니 확인한 뒤 켜세요." },
   ],
 };
@@ -61,6 +61,7 @@ export function TargetsPage() {
   const [editing, setEditing] = useState<TargetItem | null>(null);
   const [editForm, setEditForm] = useState({ module_name: "", windows_only: false, qc_package: true });
   const [toggling, setToggling] = useState<TargetItem | null>(null);
+  const [deleting, setDeleting] = useState<TargetItem | null>(null);
   // 켜기 전 GitLab 확인 결과 — postmark 가 FIRST · 배포 때 받을 것과 같은 규칙(BE target_check)
   const [check, setCheck] = useState<{ result: TargetCheck | null; error: string | null; loading: boolean }>({
     result: null,
@@ -96,20 +97,20 @@ export function TargetsPage() {
     },
     {
       key: "enabled",
-      label: "사용",
+      label: "배포",
       render: (t) =>
         canEdit ? (
           <span onClick={(e) => e.stopPropagation()}>
             <input
               id={`enabled-${t.project_id}`}
               type="checkbox"
-              aria-label={`${t.project_name} 사용`}
+              aria-label={`${t.project_name} 배포`}
               checked={t.enabled}
               onChange={() => openToggle(t)}
             />
           </span>
         ) : (
-          <span style={{ color: t.enabled ? c.success : c.textMuted }}>{t.enabled ? "사용" : "꺼짐"}</span>
+          <span style={{ color: t.enabled ? c.success : c.textMuted }}>{t.enabled ? "켜짐" : "꺼짐"}</span>
         ),
     },
     { key: "ready_count", label: "READY 시그널", render: (t) => t.ready_count || "-" },
@@ -198,7 +199,7 @@ export function TargetsPage() {
           <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>{NEW_ENGINE_QC_NOTE}</span>
           {!formValid && <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>project_id(양의 정수) · 이름 · 모듈 파일을 모두 넣어 주세요.</span>}
           <span style={{ fontSize: theme.fontSize.sm, color: c.warning, lineHeight: 1.6 }}>
-            꺼진 채로 추가합니다. 추가한 뒤 '사용'을 켜면 GitLab 에서 패키지 · zip · 모듈 파일을 먼저 받아 보고, 통과해야 켜집니다.
+            꺼진 채로 추가합니다. 추가한 뒤 '배포'를 켜면 GitLab 에서 패키지 · zip · 모듈 파일을 먼저 받아 보고, 통과해야 켜집니다.
             project_id · 이름은 추가한 뒤 바꿀 수 없습니다.
           </span>
         </div>
@@ -250,7 +251,39 @@ export function TargetsPage() {
               {editing.qc_note}
             </span>
           )}
+          {editing && (
+            <div style={{ borderTop: `1px solid ${c.border}`, paddingTop: "10px", display: "flex", alignItems: "center", gap: "10px" }}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={editing.enabled}
+                onClick={() => {
+                  setDeleting(editing);
+                  setEditing(null);
+                }}
+              >
+                이 대상 삭제
+              </Button>
+              <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>
+                {editing.enabled ? "배포가 켜져 있어 지울 수 없습니다 — 먼저 끄세요." : "배포 대상에서 지웁니다. 배포 기록은 남습니다."}
+              </span>
+            </div>
+          )}
         </div>
+      </ConfirmModal>
+
+      <ConfirmModal
+        isOpen={deleting !== null}
+        title={deleting ? `${deleting.project_name} 삭제` : ""}
+        confirmLabel="삭제"
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          if (!deleting) return;
+          await deleteTarget(deleting.project_id);
+          load();
+        }}
+      >
+        배포 대상 목록에서 지웁니다. 이 엔진의 배포 기록은 남습니다. 다시 추가하면 남은 기록 다음 버전부터 이어서 배포합니다.
       </ConfirmModal>
 
       <ConfirmModal

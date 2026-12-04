@@ -78,6 +78,11 @@ export async function updateTarget(projectId: number, body: TargetUpdate): Promi
 }
 
 /** GitLab 확인만 (바꾸지 않음) */
+/** 꺼진 대상만 지운다 — 켜져 있으면 409. 배포 기록은 남는다 */
+export async function deleteTarget(projectId: number): Promise<void> {
+  await apiClient.delete(`${BASE}/targets/${projectId}`);
+}
+
 export async function checkTarget(projectId: number): Promise<TargetCheck> {
   return (await apiClient.post<TargetCheck>(`${BASE}/targets/${projectId}/check`)).data;
 }
