@@ -10,8 +10,8 @@ import { PagedTable, staticNav } from "../components/PagedTable";
 import { PageShell } from "../components/PageShell";
 import { useLoadError } from "../hooks/useLoadError";
 import { UPDATE_APP, UpdateFeature } from "../features";
-import { checkTarget, createTarget, deleteTarget, listTargets, updateTarget } from "../services/updateService";
-import type { TargetCheck, TargetCreate, TargetItem } from "../types/deploy";
+import { checkTarget, createTarget, deleteTarget, getGitlabProject, listTargets, updateTarget } from "../services/updateService";
+import type { GitlabProject, TargetCheck, TargetCreate, TargetItem } from "../types/deploy";
 import { errorMessage, InputError } from "../utils/error";
 
 const EMPTY_FORM = { project_id: "", project_name: "", module_name: "", windows_only: false, qc_package: true };
@@ -38,14 +38,16 @@ function Check({
   );
 }
 
+const LOOKUP_DELAY_MS = 400;
+
 const QC_LABEL = "ptnbuild 패턴 QC 에 씀 (qcengine · 콘솔 cfg)";
 const NEW_ENGINE_QC_NOTE = "새 엔진은 ixtehb 가 지원하지 않으면 켜도 QC 에 쓰이지 않습니다(로그 QC_ENGINE_UNUSED).";
 
 const TARGETS_GUIDE: GuideConfig = {
-  id: "update/targets",
+  id: "update/targets@2",
   steps: [
     { target: "targets-table", title: "배포 대상", body: "켜진 엔진만 시그널이 남고 배포 트리에 들어갑니다. 편집 권한이 있으면 줄을 눌러 고치거나 지우고(꺼진 대상만), 배포 스위치로 켜고 끕니다. 켤 때는 GitLab 상태를 먼저 확인해 문제가 있으면 막습니다." },
-    { target: "targets-add", title: "대상 추가", body: "GitLab 프로젝트를 배포 대상으로 넣습니다. 추가한 대상은 꺼진 상태로 들어가니 확인한 뒤 켜세요." },
+    { target: "targets-add", title: "대상 추가", body: "GitLab project_id 만 넣으면 이름(주소 이름)은 GitLab 에서 읽어 옵니다. 추가한 대상은 꺼진 상태로 들어가니 확인한 뒤 켜세요." },
   ],
 };
 
@@ -68,7 +70,42 @@ export function TargetsPage() {
     error: null,
     loading: false,
   });
+  // 추가 창: project_id 를 넣으면 GitLab 에서 주소 이름을 읽어 온다(패키지 이름 = 주소 이름, 표시 이름이 아님).
+  // 못 읽을 때만(GitLab 연결 안 됨) 직접 넣는 칸을 연다.
+  const [lookup, setLookup] = useState<{ project: GitlabProject | null; error: string | null; manual: boolean; loading: boolean }>({
+    project: null,
+    error: null,
+    manual: false,
+    loading: false,
+  });
   const { error: loadError, track } = useLoadError();
+
+  const pidValid = /^\d+$/.test(form.project_id) && Number(form.project_id) > 0;
+  useEffect(() => {
+    if (!adding || !pidValid) {
+      setLookup({ project: null, error: null, manual: false, loading: false });
+      return;
+    }
+    let stale = false;
+    setLookup({ project: null, error: null, manual: false, loading: true });
+    const timer = setTimeout(async () => {
+      try {
+        const project = await getGitlabProject(Number(form.project_id));
+        if (stale) return;
+        setLookup({ project, error: null, manual: false, loading: false });
+        setForm((f) => ({ ...f, project_name: project.project_name }));
+      } catch (e) {
+        if (stale) return;
+        const notFound = (e as { response?: { status?: number } })?.response?.status === 404;
+        setLookup({ project: null, error: errorMessage(e), manual: !notFound, loading: false });
+        setForm((f) => ({ ...f, project_name: "" }));
+      }
+    }, LOOKUP_DELAY_MS);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [adding, pidValid, form.project_id]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -82,7 +119,7 @@ export function TargetsPage() {
   const yes = (v: boolean) => (v ? "✓" : "-");
   const columns: TableColumn<TargetItem>[] = [
     { key: "project_id", label: "project_id" },
-    { key: "project_name", label: "이름", render: (t) => <b style={{ fontWeight: 600 }}>{t.project_name}</b> },
+    { key: "project_name", label: "이름 (GitLab 주소)", render: (t) => <b style={{ fontWeight: 600 }}>{t.project_name}</b> },
     { key: "module_name", label: "모듈 파일", render: (t) => <span style={{ fontFamily: "monospace" }}>{t.module_name}</span> },
     { key: "windows_only", label: "Windows 전용", render: (t) => yes(t.windows_only) },
     {
@@ -143,8 +180,7 @@ export function TargetsPage() {
     setEditForm({ module_name: t.module_name, windows_only: t.windows_only, qc_package: t.qc_package });
   };
 
-  const formValid =
-    /^\d+$/.test(form.project_id) && Number(form.project_id) > 0 && form.project_name.trim() && form.module_name.trim();
+  const formValid = pidValid && !lookup.loading && form.project_name.trim() && form.module_name.trim();
 
   return (
     <PageShell title="배포 대상" guide={TARGETS_GUIDE}>
@@ -177,7 +213,7 @@ export function TargetsPage() {
           setForm(EMPTY_FORM);
         }}
         onConfirm={async () => {
-          if (!formValid) throw new InputError("project_id(양의 정수) · 이름 · 모듈 파일을 모두 넣어 주세요");
+          if (!formValid) throw new InputError("project_id(양의 정수) · 모듈 파일을 넣어 주세요");
           const body: TargetCreate = {
             project_id: Number(form.project_id),
             project_name: form.project_name.trim(),
@@ -192,12 +228,30 @@ export function TargetsPage() {
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           <Input id="t-pid" label="GitLab project_id" inputMode="numeric" value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })} />
-          <Input id="t-name" label="GitLab 프로젝트 이름" maxLength={64} value={form.project_name} onChange={(e) => setForm({ ...form, project_name: e.target.value })} />
+          <div role="status" style={{ fontSize: theme.fontSize.sm, lineHeight: 1.6 }}>
+            {!pidValid && <span style={{ color: c.textMuted }}>project_id 를 넣으면 GitLab 에서 주소 이름을 읽어 옵니다.</span>}
+            {lookup.loading && <span style={{ color: c.textMuted }}>GitLab 에서 읽는 중...</span>}
+            {lookup.project && (
+              <span>
+                이름 <b style={{ fontFamily: "monospace" }}>{lookup.project.project_name}</b>
+                <span style={{ color: c.textMuted }}> — {lookup.project.path_with_namespace}</span>
+              </span>
+            )}
+            {lookup.error && <span style={{ color: c.danger }}>{lookup.error}</span>}
+          </div>
+          {lookup.manual && (
+            <Input
+              id="t-name"
+              label="GitLab 주소 이름 (프로젝트 URL 맨 끝 — 표시 이름 아님)"
+              maxLength={64}
+              value={form.project_name}
+              onChange={(e) => setForm({ ...form, project_name: e.target.value })}
+            />
+          )}
           <Input id="t-module" label="트리 안 모듈 파일 이름 (확장자 제외)" maxLength={64} value={form.module_name} onChange={(e) => setForm({ ...form, module_name: e.target.value })} />
           <Check id="t-win" label="Windows 전용 (TLX6.0 에 넣지 않음)" checked={form.windows_only} onChange={(v) => setForm({ ...form, windows_only: v })} />
           <Check id="t-qc" label={QC_LABEL} checked={form.qc_package} onChange={(v) => setForm({ ...form, qc_package: v })} />
           <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>{NEW_ENGINE_QC_NOTE}</span>
-          {!formValid && <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>project_id(양의 정수) · 이름 · 모듈 파일을 모두 넣어 주세요.</span>}
           <span style={{ fontSize: theme.fontSize.sm, color: c.warning, lineHeight: 1.6 }}>
             꺼진 채로 추가합니다. 추가한 뒤 '배포'를 켜면 GitLab 에서 패키지 · zip · 모듈 파일을 먼저 받아 보고, 통과해야 켜집니다.
             project_id · 이름은 추가한 뒤 바꿀 수 없습니다.

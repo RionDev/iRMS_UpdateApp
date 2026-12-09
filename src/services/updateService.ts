@@ -12,6 +12,7 @@ import type {
   ScheduleStatus,
   SignalFilters,
   SignalItem,
+  GitlabProject,
   TargetCheck,
   TargetCreate,
   TargetItem,
@@ -81,6 +82,10 @@ export async function updateTarget(projectId: number, body: TargetUpdate): Promi
 /** 꺼진 대상만 지운다 — 켜져 있으면 409. 배포 기록은 남는다 */
 export async function deleteTarget(projectId: number): Promise<void> {
   await apiClient.delete(`${BASE}/targets/${projectId}`);
+}
+
+export async function getGitlabProject(projectId: number): Promise<GitlabProject> {
+  return (await apiClient.get<GitlabProject>(`${BASE}/gitlab-projects/${projectId}`)).data;
 }
 
 export async function checkTarget(projectId: number): Promise<TargetCheck> {

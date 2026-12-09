@@ -81,6 +81,13 @@ export interface TargetItem {
   qc_note: string;
 }
 
+/** GitLab 프로젝트 id 로 읽은 주소 이름 — 패키지 이름은 표시 이름이 아니라 주소 이름이다 */
+export interface GitlabProject {
+  project_id: number;
+  project_name: string;
+  path_with_namespace: string;
+}
+
 /** 새 대상은 늘 꺼진 채로 들어간다 — 켜기는 GitLab 확인을 거친 updateTarget 으로만 */
 export interface TargetCreate {
   project_id: number;

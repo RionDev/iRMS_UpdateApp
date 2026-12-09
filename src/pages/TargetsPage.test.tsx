@@ -68,4 +68,37 @@ describe("배포 대상", () => {
     fireEvent.click(within(dialog.closest("[role=dialog]") ?? document.body).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(svc.deleteTarget).toHaveBeenCalledWith(2));
   });
+
+  it("추가: project_id 만 넣으면 GitLab 주소 이름으로 등록", async () => {
+    vi.mocked(svc.getGitlabProject).mockResolvedValue({ project_id: 133, project_name: "ixtedir", path_with_namespace: "developer/artifact/ixtedir" });
+    vi.mocked(svc.createTarget).mockResolvedValue(target({ project_id: 133, project_name: "ixtedir" }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ 대상 추가" }));
+    expect(document.getElementById("t-name")).toBeNull();
+    fireEvent.change(document.getElementById("t-pid")!, { target: { value: "133" } });
+    expect(await screen.findByText(/developer\/artifact\/ixtedir/)).toBeInTheDocument();
+    fireEvent.change(document.getElementById("t-module")!, { target: { value: "ixtedir" } });
+    fireEvent.click(screen.getByRole("button", { name: "추가" }));
+    await waitFor(() =>
+      expect(svc.createTarget).toHaveBeenCalledWith({ project_id: 133, project_name: "ixtedir", module_name: "ixtedir", windows_only: false, qc_package: true }),
+    );
+  });
+
+  it("추가: GitLab 에 없는 id 면 이름 칸을 열지 않고 막는다", async () => {
+    vi.mocked(svc.getGitlabProject).mockRejectedValue({ isAxiosError: true, response: { status: 404, data: { detail: "GitLab 에 프로젝트 7 가 없습니다" } } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ 대상 추가" }));
+    fireEvent.change(document.getElementById("t-pid")!, { target: { value: "7" } });
+    expect(await screen.findByText(/프로젝트 7 가 없습니다/)).toBeInTheDocument();
+    expect(document.getElementById("t-name")).toBeNull();
+  });
+
+  it("추가: GitLab 을 못 읽으면 주소 이름을 직접 넣는 칸이 열린다", async () => {
+    vi.mocked(svc.getGitlabProject).mockRejectedValue({ isAxiosError: true, response: { status: 503, data: { detail: "설정이 없어 GitLab 프로젝트를 읽을 수 없습니다" } } });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ 대상 추가" }));
+    fireEvent.change(document.getElementById("t-pid")!, { target: { value: "133" } });
+    expect(await screen.findByText(/주소 이름 \(프로젝트 URL 맨 끝/)).toBeInTheDocument();
+    expect(document.getElementById("t-name")).not.toBeNull();
+  });
 });
