@@ -19,6 +19,7 @@ export function App() {
       <Route path="/login" element={<LoginPage signupUrl="/update/signup" defaultRedirect="/update/status" />} />
       <Route path="/signup" element={<SignupPage loginUrl="/update/login" />} />
       <Route path="/status" element={<RequireAuth>{updateRoutes.status}</RequireAuth>} />
+      <Route path="/pattern-build" element={<RequireAuth>{updateRoutes.build}</RequireAuth>} />
       <Route path="/logs" element={<RequireAuth>{updateRoutes.logs}</RequireAuth>} />
       <Route path="/targets" element={<RequireAuth>{updateRoutes.targets}</RequireAuth>} />
       <Route path="/policies" element={<RequireAuth>{updateRoutes.policies}</RequireAuth>} />

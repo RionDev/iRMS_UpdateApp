@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffInputs } from "./inputsDiff";
+import { changedKeys, diffInputs, photonChange } from "./inputsDiff";
 
 // 운영 postmark_log 원문 (2026-11-19 확인)
 const ENG = "7zip=23.01 ixtearc=1.0.0.0 ixtebd=1.0.0.0 ixtebin=0.0.0.2";
@@ -47,5 +47,17 @@ describe("diffInputs — 앞 성공 배포와 비교해 바뀐 것만", () => {
     expect(d.engines).toEqual([]);
     expect(d.patterns).toEqual([]);
     expect(d.stale).toEqual([]);
+  });
+});
+
+describe("changedKeys · photonChange", () => {
+  it("바뀐 키만 — 앞 배포가 없으면 없음", () => {
+    expect([...changedKeys(L16, L15)].sort()).toEqual(["except", "plugins_x64", "plugins_x86"]);
+    expect(changedKeys(L15, null).size).toBe(0);
+  });
+  it("photon 패턴이 바뀐 배포만 새 회차", () => {
+    const L17 = L16.replace(/=2026\.11\.18\.01/g, "=2026.11.19.01");
+    expect(photonChange(diffInputs(L17, L16, "2026-11-19 11:31:00"))).toBe("2026.11.19.01");
+    expect(photonChange(diffInputs(L16, L15, "2026-11-19 11:31:00"))).toBeNull();
   });
 });

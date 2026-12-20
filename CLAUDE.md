@@ -4,19 +4,24 @@
 
 ## 책임
 
-- 배포 현황(왼쪽 엔진: 현재 태그 · 시그널 / 오른쪽 패턴: 정기 배포 · 수동 요청) · 배포 기록 조회, 배포 대상 · 데몬 정책(정기 배포 시각 포함) 편집, 패턴 수동 빌드 · 배포 요청
+- 배포 현황(왼쪽 엔진: 현재 태그 · 시그널 / 오른쪽 패턴: 정기 배포 · 마지막 요청 · 최근 패턴 배포 — 보기만) · 배포 기록 조회, 배포 대상 · 데몬 정책(정기 배포 시각 포함) 편집, 패턴 빌드 화면(패턴 수동 빌드 · 배포 요청과 진행)
 - 엔진 배포 자체는 하지 않는다 — GitLab(master 머지 → CI · qc job) → autoflow → postmark 가 한다. **시그널 재시도 버튼은 두지 않는다** (2026-11-18 결정, 다시 내보내려면 GitLab 에서 새로 릴리스)
 
 ## 고유 규칙
 
 - 독립 실행 시 Vite dev server 포트 3009 사용
 - 게이트웨이 경로: `/update/`
-- 화면 틀은 `components/PageShell`(앱 권한 + 메뉴), 목록은 `components/PagedTable` + common `usePagedNav`
+- 화면 틀은 `components/PageShell`(앱 권한 + 메뉴 + 머리 띠 `description`), 표는 common `PagedTable` + `usePagedNav`, 확인 창은 common `ConfirmModal`, 상태는 common `StatusBadge` · 분류(계기 · FIRST · Windows만)는 회색 `Chip`. 앱에 이 부품 사본을 두지 않는다
+- 앱 부품: `Panel`/`PanelHead`(카드 · 머리 띠 44px) · `FilterBar`(표 카드 안 거르기 줄 56px) · `FormModal`(입력 있는 창 520px, 왼쪽 아래 자리) · `NoteBox`(창 안 확인 · 막힘 · 주의 상자) · `Switch` · `LockMark`(회색 자물쇠, 🔒 이모지 쓰지 않음) · `ScheduleLine`(정기 배포 시각 + 오늘 배포 여부)
+- 시각 표기는 `utils/time.ts` — 배포 기록 · 요청 시각은 연도까지(`fullTime`), 좁은 칸은 `shortTime`, 요청 단계 시각은 같은 날이면 시:분(`stepTime`)
 - 상태값 라벨 · 색은 `src/constants.ts` 한 곳 (숫자 뜻은 iRMS_DB `14-deploy.sql` COMMENT)
-- FIRST 행(`is_first`)은 회색 FIRST 표 + 흐린 행으로 autoflow 시그널과 구분
+- FIRST 행(`is_first`)은 회색 FIRST `Chip` + 흐린 행으로 autoflow 시그널과 구분
 - GitLab 링크 · 다운로드 링크는 두지 않는다(프로젝트가 비공개라 GitLab 로그인 없이는 안 열림, 2026-11-19 결정). 상태만 보여 준다
 - 본문 폭 제한을 풀어 화면 전체를 쓴다(`PageShell` contentMaxWidth none)
-- 배포 현황은 한 화면 두 칸(`pages/StatusPage` = `panels/EnginePanel` + `panels/PatternPanel`). 칸이 좁아 문제가 되면 화면을 나눈다
+- 배포 현황은 한 화면 두 칸(`pages/StatusPage` = `panels/EnginePanel` + `panels/PatternPanel`)이고 **보기만 한다**. 패턴 빌드 · 배포 요청은 `pages/PatternBuildPage`(`/pattern-build`, 메뉴 배포 현황 다음) 한 곳 — 기능 키는 그대로 `pattern_request`. 진행 중인 요청이 있으면 두 화면 모두 15초마다 다시 읽는다(행 유지)
+- 패턴 빌드를 빌드 앱으로 옮기지 않는다 — 빌드 앱은 AutoFlow 엔진 연쇄 빌드, 패턴 요청은 update-service `pattern_request` + postmark 배포 흐름이다(2026-12-20 결정)
+- 배포 기록은 패턴 | 엔진 탭 한 표(본문 폭 전체). 패턴 탭 "바뀐 것" 은 새 값만(앞 값은 마우스 · 서랍), 엔진 탭은 앞 → 이번. 줄을 누르면 오른쪽 서랍(560px)에 바뀐 것 표와 들어간 전체(바뀐 키 파랑, `changedKeys`)
+- 데몬 정책 위 띠(바로 가기 · 바뀐 값 · 되돌리기 · 저장)는 스크롤 밖 카드로 둔다 — 카드 목록만 스크롤한다(sticky 띠가 카드 머리를 가리던 문제)
 - 배포 대상 끄기 · module_name 변경 · 정기 배포 시각 변경은 postmark 가 바로 반영하므로 확인 모달에 영향(READY 신호 실패, 오늘 한 번 더 배포)을 적는다
 
 - 데몬 정책 화면(`pages/PoliciesPage`)은 BE 가 주는 키 명세(범위 · 정규식 · 읽기 전용 이유)로 칸을 그리고 `utils/policy.ts` 로 먼저 검사한다. 규칙의 정본은 BE `policy_spec.py` — FE 에 키 목록을 따로 두지 않는다

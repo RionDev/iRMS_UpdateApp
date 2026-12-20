@@ -1,13 +1,19 @@
 import type { GuideConfig } from "@common/components/GuideTour";
 import type { TableColumn } from "@common/components/BaseTable";
 import { Button } from "@common/components/Button";
+import { ConfirmModal } from "@common/components/ConfirmModal";
 import { Input } from "@common/components/Input";
+import { PagedTable, staticNav } from "@common/components/PagedTable";
+import { Chip, StatusBadge } from "@common/components/StatusBadge";
 import { useFeatures } from "@common/hooks/useFeatures";
 import { useThemeStore } from "@common/stores/themeStore";
 import { useCallback, useEffect, useState } from "react";
-import { ConfirmModal } from "../components/ConfirmModal";
-import { PagedTable, staticNav } from "../components/PagedTable";
+import { FormModal } from "../components/FormModal";
+import { LockMark } from "../components/LockMark";
+import { NoteBox } from "../components/NoteBox";
+import { FilterBar } from "../components/Panel";
 import { PageShell } from "../components/PageShell";
+import { Switch } from "../components/Switch";
 import { useLoadError } from "../hooks/useLoadError";
 import { UPDATE_APP, UpdateFeature } from "../features";
 import { checkTarget, createTarget, deleteTarget, getGitlabProject, listTargets, updateTarget } from "../services/updateService";
@@ -29,11 +35,12 @@ function Check({
   onChange: (v: boolean) => void;
   disabled?: boolean;
 }) {
+  const { theme } = useThemeStore();
   return (
-    <label htmlFor={id} style={{ display: "inline-flex", gap: "6px", alignItems: "center", opacity: disabled ? 0.6 : 1 }}>
-      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <label htmlFor={id} style={{ display: "inline-flex", gap: "8px", alignItems: "center", color: disabled ? theme.colors.textMuted : theme.colors.text }}>
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} style={{ width: "16px", height: "16px", margin: 0 }} />
       {label}
-      {disabled && " 🔒"}
+      {disabled && <LockMark reason="잠김 — 아래 안내" />}
     </label>
   );
 }
@@ -44,9 +51,9 @@ const QC_LABEL = "ptnbuild 패턴 QC 에 씀 (qcengine · 콘솔 cfg)";
 const NEW_ENGINE_QC_NOTE = "새 엔진은 ixtehb 가 지원하지 않으면 켜도 QC 에 쓰이지 않습니다(로그 QC_ENGINE_UNUSED).";
 
 const TARGETS_GUIDE: GuideConfig = {
-  id: "update/targets@2",
+  id: "update/targets@3",
   steps: [
-    { target: "targets-table", title: "배포 대상", body: "켜진 엔진만 시그널이 남고 배포 트리에 들어갑니다. 편집 권한이 있으면 줄을 눌러 고치거나 지우고(꺼진 대상만), 배포 스위치로 켜고 끕니다. 켤 때는 GitLab 상태를 먼저 확인해 문제가 있으면 막습니다." },
+    { target: "targets-table", title: "배포 대상", body: "켜진 엔진만 시그널이 남고 배포 트리에 들어갑니다. 편집 권한이 있으면 줄을 눌러 고치거나 지우고(꺼진 대상만), 배포 스위치로 켜고 끕니다. 스위치를 누르면 확인 창이 뜨고, 켤 때는 GitLab 상태를 먼저 확인해 문제가 있으면 막습니다. 회색 자물쇠는 바꿀 수 없는 QC 값입니다." },
     { target: "targets-add", title: "대상 추가", body: "GitLab project_id 만 넣으면 이름(주소 이름)은 GitLab 에서 읽어 옵니다. 추가한 대상은 꺼진 상태로 들어가니 확인한 뒤 켜세요." },
   ],
 };
@@ -116,41 +123,47 @@ export function TargetsPage() {
   }, [track]);
   useEffect(load, [load]);
 
-  const yes = (v: boolean) => (v ? "✓" : "-");
+  const muted = { color: c.textMuted };
   const columns: TableColumn<TargetItem>[] = [
-    { key: "project_id", label: "project_id" },
-    { key: "project_name", label: "이름 (GitLab 주소)", render: (t) => <b style={{ fontWeight: 600 }}>{t.project_name}</b> },
-    { key: "module_name", label: "모듈 파일", render: (t) => <span style={{ fontFamily: "monospace" }}>{t.module_name}</span> },
-    { key: "windows_only", label: "Windows 전용", render: (t) => yes(t.windows_only) },
+    { key: "project_name", label: "이름", width: "170px", render: (t) => <b style={{ fontWeight: 600 }}>{t.project_name}</b> },
+    { key: "project_id", label: "project_id", width: "110px", render: (t) => <span style={{ fontFamily: "monospace", ...muted }}>{t.project_id}</span> },
+    { key: "module_name", label: "모듈 파일", width: "180px", render: (t) => <span style={{ fontFamily: "monospace" }}>{t.module_name}</span> },
+    {
+      key: "windows_only",
+      label: "플랫폼",
+      width: "130px",
+      render: (t) => (t.windows_only ? <Chip title="TLX6.0 에 넣지 않음">Windows만</Chip> : <span style={muted}>-</span>),
+    },
     {
       key: "qc_package",
       label: "QC",
+      width: "110px",
       render: (t) => (
-        <span title={t.qc_note}>
-          {yes(t.qc_package)}
-          {t.qc_lock && <span style={{ color: c.textMuted }}> 🔒</span>}
+        <span title={t.qc_note || undefined}>
+          {t.qc_package ? "씀" : <span style={muted}>안 씀</span>}
+          {t.qc_lock && <LockMark reason={t.qc_note || "바꿀 수 없음"} />}
         </span>
       ),
     },
     {
       key: "enabled",
       label: "배포",
+      width: "130px",
       render: (t) =>
         canEdit ? (
-          <span onClick={(e) => e.stopPropagation()}>
-            <input
-              id={`enabled-${t.project_id}`}
-              type="checkbox"
-              aria-label={`${t.project_name} 배포`}
-              checked={t.enabled}
-              onChange={() => openToggle(t)}
-            />
-          </span>
+          <Switch on={t.enabled} label={`${t.project_name} 배포`} onToggle={() => void openToggle(t)} />
         ) : (
-          <span style={{ color: t.enabled ? c.success : c.textMuted }}>{t.enabled ? "켜짐" : "꺼짐"}</span>
+          <StatusBadge tone={t.enabled ? "success" : "muted"}>{t.enabled ? "켜짐" : "꺼짐"}</StatusBadge>
         ),
     },
-    { key: "ready_count", label: "READY 시그널", render: (t) => t.ready_count || "-" },
+    {
+      key: "ready_count",
+      label: "READY 시그널",
+      width: "120px",
+      align: "right",
+      render: (t) => (t.ready_count ? <b style={{ fontWeight: 600 }}>{t.ready_count}</b> : <span style={muted}>0</span>),
+    },
+    { key: "rest", label: "", render: () => null },
   ];
 
   // 끄기 창의 READY 건수는 창을 여는 순간 다시 읽는다 — 화면을 연 뒤 autoflow 가 남긴 신호도 경고에 넣기 위해.
@@ -183,17 +196,11 @@ export function TargetsPage() {
   const formValid = pidValid && !lookup.loading && form.project_name.trim() && form.module_name.trim();
 
   return (
-    <PageShell title="배포 대상" guide={TARGETS_GUIDE}>
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-        <span style={{ flex: 1, fontSize: theme.fontSize.base, color: c.textMuted }}>
-          엔진류(엔진 · 7zip) 배포 대상. autoflow 는 여기 켜진 엔진만 배포 신호를 남기고, postmark 는 켜진 엔진만 배포 트리에 넣습니다.
-        </span>
-        {canEdit && (
-          <Button data-guide="targets-add" type="button" onClick={() => setAdding(true)}>
-            + 대상 추가
-          </Button>
-        )}
-      </div>
+    <PageShell
+      title="배포 대상"
+      description="엔진류(엔진 · 7zip) 배포 대상입니다. autoflow 는 켜진 엔진만 시그널을 남기고, postmark 는 켜진 엔진만 배포 트리에 넣습니다."
+      guide={TARGETS_GUIDE}
+    >
       <PagedTable
         guide="targets-table"
         nav={staticNav(items, loading)}
@@ -201,13 +208,32 @@ export function TargetsPage() {
         rowKey={(t) => t.project_id}
         onRowClick={canEdit ? openEdit : undefined}
         empty="배포 대상이 없습니다."
+        emptyHint={canEdit ? "오른쪽 위 '대상 추가'로 GitLab 프로젝트를 넣으세요." : undefined}
         error={loadError}
+        onRetry={load}
+        toolbar={
+          <FilterBar
+            right={
+              canEdit && (
+                <Button data-guide="targets-add" type="button" icon="plus" onClick={() => setAdding(true)}>
+                  대상 추가
+                </Button>
+              )
+            }
+          >
+            <span style={{ fontSize: theme.fontSize.sm, color: c.textSecondary }}>
+              켜짐 <b style={{ color: c.primarySoftText, fontWeight: 600 }}>{items.filter((t) => t.enabled).length}</b> · 꺼짐 {items.filter((t) => !t.enabled).length}
+              {canEdit && <span style={{ color: c.textMuted }}> — 줄을 누르면 고칩니다</span>}
+            </span>
+          </FilterBar>
+        }
       />
 
-      <ConfirmModal
+      <FormModal
         isOpen={adding}
         title="배포 대상 추가"
         confirmLabel="추가"
+        busyLabel="추가하는 중…"
         onClose={() => {
           setAdding(false);
           setForm(EMPTY_FORM);
@@ -226,14 +252,14 @@ export function TargetsPage() {
           load();
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <>
           <Input id="t-pid" label="GitLab project_id" inputMode="numeric" value={form.project_id} onChange={(e) => setForm({ ...form, project_id: e.target.value })} />
           <div role="status" style={{ fontSize: theme.fontSize.sm, lineHeight: 1.6 }}>
             {!pidValid && <span style={{ color: c.textMuted }}>project_id 를 넣으면 GitLab 에서 주소 이름을 읽어 옵니다.</span>}
             {lookup.loading && <span style={{ color: c.textMuted }}>GitLab 에서 읽는 중...</span>}
             {lookup.project && (
-              <span>
-                이름 <b style={{ fontFamily: "monospace" }}>{lookup.project.project_name}</b>
+              <span style={{ color: c.text }}>
+                <span style={{ color: c.success }}>✓</span> 이름 <b style={{ fontFamily: "monospace" }}>{lookup.project.project_name}</b>
                 <span style={{ color: c.textMuted }}> — {lookup.project.path_with_namespace}</span>
               </span>
             )}
@@ -251,18 +277,37 @@ export function TargetsPage() {
           <Input id="t-module" label="트리 안 모듈 파일 이름 (확장자 제외)" maxLength={64} value={form.module_name} onChange={(e) => setForm({ ...form, module_name: e.target.value })} />
           <Check id="t-win" label="Windows 전용 (TLX6.0 에 넣지 않음)" checked={form.windows_only} onChange={(v) => setForm({ ...form, windows_only: v })} />
           <Check id="t-qc" label={QC_LABEL} checked={form.qc_package} onChange={(v) => setForm({ ...form, qc_package: v })} />
-          <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>{NEW_ENGINE_QC_NOTE}</span>
-          <span style={{ fontSize: theme.fontSize.sm, color: c.warning, lineHeight: 1.6 }}>
+          <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted, marginTop: "-8px" }}>{NEW_ENGINE_QC_NOTE}</span>
+          <NoteBox tone="warning">
             꺼진 채로 추가합니다. 추가한 뒤 '배포'를 켜면 GitLab 에서 패키지 · zip · 모듈 파일을 먼저 받아 보고, 통과해야 켜집니다.
             project_id · 이름은 추가한 뒤 바꿀 수 없습니다.
-          </span>
-        </div>
-      </ConfirmModal>
+          </NoteBox>
+        </>
+      </FormModal>
 
-      <ConfirmModal
+      <FormModal
         isOpen={editing !== null}
         title={editing ? `${editing.project_name} 수정` : ""}
         confirmLabel="저장"
+        busyLabel="저장하는 중…"
+        footerLeft={
+          editing && (
+            <span title={editing.enabled ? "배포가 켜져 있어 지울 수 없습니다 — 먼저 끄세요." : undefined}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={editing.enabled}
+                onClick={() => {
+                  setDeleting(editing);
+                  setEditing(null);
+                }}
+                style={editing.enabled ? undefined : { color: c.danger }}
+              >
+                이 대상 삭제
+              </Button>
+            </span>
+          )
+        }
         onClose={() => setEditing(null)}
         onConfirm={async () => {
           if (!editing) return;
@@ -275,16 +320,16 @@ export function TargetsPage() {
           load();
         }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        <>
           <Input id="e-module" label="트리 안 모듈 파일 이름" maxLength={64} value={editForm.module_name} onChange={(e) => setEditForm({ ...editForm, module_name: e.target.value })} />
           {editing && editForm.module_name.trim() !== editing.module_name && (
-            <span style={{ color: c.warning, fontSize: theme.fontSize.sm }}>다음 배포부터 트리 안 파일 이름이 바뀝니다.</span>
+            <span style={{ color: c.warningSoftText, fontSize: theme.fontSize.sm, marginTop: "-8px" }}>다음 배포부터 트리 안 파일 이름이 바뀝니다.</span>
           )}
           {editing?.enabled &&
             (editForm.module_name.trim() !== editing.module_name || editForm.windows_only !== editing.windows_only) && (
-              <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm }}>
+              <NoteBox tone="warning">
                 켜진 대상이라 저장할 때 GitLab 에서 zip · 모듈 파일을 먼저 받아 봅니다. 없으면 저장하지 않습니다(틀리면 postmark 배포 전체가 멈춤).
-              </span>
+              </NoteBox>
             )}
           <Check id="e-win" label="Windows 전용 (TLX6.0 에 넣지 않음)" checked={editForm.windows_only} onChange={(v) => setEditForm({ ...editForm, windows_only: v })} />
           <Check
@@ -297,39 +342,30 @@ export function TargetsPage() {
           {editing && (
             <span
               style={{
+                marginTop: "-8px",
                 fontSize: theme.fontSize.sm,
                 lineHeight: 1.6,
-                color: !editing.qc_lock && editForm.qc_package !== editing.qc_package ? c.warning : c.textMuted,
+                color: !editing.qc_lock && editForm.qc_package !== editing.qc_package ? c.warningSoftText : c.textMuted,
               }}
             >
-              {editing.qc_note}
+              {editing.qc_lock ? `잠김 — ${editing.qc_note}` : editing.qc_note}
             </span>
           )}
-          {editing && (
-            <div style={{ borderTop: `1px solid ${c.border}`, paddingTop: "10px", display: "flex", alignItems: "center", gap: "10px" }}>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={editing.enabled}
-                onClick={() => {
-                  setDeleting(editing);
-                  setEditing(null);
-                }}
-              >
-                이 대상 삭제
-              </Button>
-              <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>
-                {editing.enabled ? "배포가 켜져 있어 지울 수 없습니다 — 먼저 끄세요." : "배포 대상에서 지웁니다. 배포 기록은 남습니다."}
-              </span>
-            </div>
+          {editing?.enabled && (
+            <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted, borderTop: `1px solid ${c.borderSubtle}`, paddingTop: "12px" }}>
+              배포가 켜져 있어 이 대상을 지울 수 없습니다 — 먼저 끄세요. 지워도 배포 기록은 남습니다.
+            </span>
           )}
-        </div>
-      </ConfirmModal>
+        </>
+      </FormModal>
 
       <ConfirmModal
         isOpen={deleting !== null}
         title={deleting ? `${deleting.project_name} 삭제` : ""}
         confirmLabel="삭제"
+        busyLabel="지우는 중…"
+        danger
+        formatError={errorMessage}
         onClose={() => setDeleting(null)}
         onConfirm={async () => {
           if (!deleting) return;
@@ -340,10 +376,11 @@ export function TargetsPage() {
         배포 대상 목록에서 지웁니다. 이 엔진의 배포 기록은 남습니다. 다시 추가하면 남은 기록 다음 버전부터 이어서 배포합니다.
       </ConfirmModal>
 
-      <ConfirmModal
+      <FormModal
         isOpen={toggling !== null}
         title={toggling ? `${toggling.project_name} ${toggling.enabled ? "끄기" : "켜기"}` : ""}
         confirmLabel={toggling?.enabled ? "끄기" : "켜기"}
+        danger={!!toggling?.enabled && toggling.ready_count > 0}
         confirmDisabled={!toggling?.enabled && !check.result?.ok}
         onClose={() => setToggling(null)}
         onConfirm={async () => {
@@ -354,42 +391,40 @@ export function TargetsPage() {
       >
         {toggling?.enabled ? (
           <>
-            끄면 autoflow 가 이 엔진 신호를 더 남기지 않고, 다음 배포 트리(TES6.0 · TLX6.0)에서 이 엔진 모듈이 빠집니다.
-            <p style={{ margin: "8px 0 0", color: toggling.ready_count > 0 ? c.danger : c.textMuted }}>
-              지금 READY 인 이 엔진 신호: {toggling.ready_count}건
-              {toggling.ready_count > 0 && " — 끄면 ENGINE_UNKNOWN 으로 실패합니다."}
-            </p>
+            <span>끄면 autoflow 가 이 엔진 신호를 더 남기지 않고, 다음 배포 트리(TES6.0 · TLX6.0)에서 이 엔진 모듈이 빠집니다.</span>
+            {toggling.ready_count > 0 ? (
+              <NoteBox tone="danger">지금 READY 인 이 엔진 신호 {toggling.ready_count}건 — 끄면 ENGINE_UNKNOWN 으로 실패합니다.</NoteBox>
+            ) : (
+              <span style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>지금 READY 인 이 엔진 신호: 0건</span>
+            )}
           </>
         ) : (
           <>
-            켜면 다음 배포 트리에 이 엔진을 넣고, 다음 릴리스부터 autoflow 신호를 남깁니다.
-            <div role="status" style={{ marginTop: "10px", fontSize: theme.fontSize.sm, lineHeight: 1.7 }}>
-              {check.loading && <span style={{ color: c.textMuted }}>GitLab 확인 중... (zip 을 받아 봅니다)</span>}
-              {check.error && <span style={{ color: c.danger, whiteSpace: "pre-line" }}>{check.error}</span>}
-              {check.result && (
-                <>
-                  <div>
-                    배포할 버전 <b style={{ fontFamily: "monospace" }}>{check.result.tag ?? "-"}</b>
-                    {check.result.first
-                      ? " — 배포 기록이 없어 GitLab 에 가장 최근 올라온 패키지를 사람 확인 없이 FIRST 로 배포합니다. 켠 뒤 처음 도는 배포(정기 · 수동 · 다른 엔진 신호 어느 것이든)에 섞여 나갑니다."
-                      : " — 이 엔진의 현재 배포 태그"}
-                  </div>
-                  {check.result.ok ? (
-                    <div style={{ color: c.success }}>✓ GitLab 패키지 · zip · 모듈 파일 확인</div>
-                  ) : (
-                    <div style={{ color: c.danger }}>
-                      켜면 postmark 배포 전체가 멈춥니다 — 먼저 고쳐 주세요.
-                      {check.result.problems.map((p) => (
-                        <div key={p}>· {p}</div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            <span>켜면 다음 배포 트리에 이 엔진을 넣고, 다음 릴리스부터 autoflow 신호를 남깁니다.</span>
+            {check.loading && (
+              <span role="status" style={{ fontSize: theme.fontSize.sm, color: c.textMuted }}>
+                GitLab 확인 중... (zip 을 받아 봅니다)
+              </span>
+            )}
+            {check.error && <NoteBox tone="danger">{check.error}</NoteBox>}
+            {check.result &&
+              (check.result.ok ? (
+                <NoteBox tone="success">
+                  GitLab 패키지 · zip · 모듈 파일 확인
+                  {"\n"}배포할 버전 <b style={{ fontFamily: "monospace" }}>{check.result.tag ?? "-"}</b>
+                  {check.result.first
+                    ? " — 배포 기록이 없어 GitLab 에 가장 최근 올라온 패키지를 사람 확인 없이 FIRST 로 배포합니다. 켠 뒤 처음 도는 배포(정기 · 수동 · 다른 엔진 신호 어느 것이든)에 섞여 나갑니다."
+                    : " — 이 엔진의 현재 배포 태그"}
+                </NoteBox>
+              ) : (
+                <NoteBox tone="danger">
+                  켜면 postmark 배포 전체가 멈춥니다 — 먼저 고쳐 주세요.
+                  {check.result.problems.map((p) => `\n· ${p}`).join("")}
+                </NoteBox>
+              ))}
           </>
         )}
-      </ConfirmModal>
+      </FormModal>
     </PageShell>
   );
 }

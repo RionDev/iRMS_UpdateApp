@@ -88,3 +88,17 @@ export function diffInputs(inputs: string, prevInputs: string | null, loggedAt: 
   }
   return { engines, patterns, stale, compared };
 }
+
+/** 앞 성공 배포와 값이 다른 키 (들어간 전체 목록에서 바뀐 키를 표시) — 앞 배포가 없으면 빈 집합 */
+export function changedKeys(inputs: string, prevInputs: string | null): Set<string> {
+  if (prevInputs === null) return new Set();
+  const cur = toMap(inputs);
+  const prev = toMap(prevInputs);
+  return new Set([...cur.keys()].filter((k) => real(cur.get(k)) !== null && real(cur.get(k)) !== real(prev.get(k))));
+}
+
+/** 패턴 배포에서 photon 패턴 회차가 바뀌었으면 새 회차, 아니면 null (배포 현황의 최근 패턴 배포 칸) */
+export function photonChange(d: InputsDiff): string | null {
+  const c = d.patterns.find((x) => x.label === "photon 패턴" || x.label === "photon");
+  return c ? c.to : null;
+}

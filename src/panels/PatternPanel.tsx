@@ -1,174 +1,149 @@
-import type { TableColumn } from "@common/components/BaseTable";
-import { Button } from "@common/components/Button";
-import { useFeatures } from "@common/hooks/useFeatures";
-import { usePagedNav } from "@common/hooks/usePagedNav";
+import { TABLE_ROW_H, TABLE_THEAD_H, type TableColumn } from "@common/components/BaseTable";
+import { PagedTable, staticNav } from "@common/components/PagedTable";
+import { Chip, StatusBadge } from "@common/components/StatusBadge";
+import { LAYOUT, useFixedPageSize } from "@common/hooks/useFixedPageSize";
 import { useThemeStore } from "@common/stores/themeStore";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ConfirmModal } from "../components/ConfirmModal";
-import { PagedTable } from "../components/PagedTable";
-import { Pane } from "../components/Pane";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Panel, PanelHead } from "../components/Panel";
+import { ScheduleLine } from "../components/ScheduleLine";
+import { LOG_RESULT, LOG_TRIGGER, REQUEST_POLL_MS, REQUEST_STATUS } from "../constants";
 import { useLoadError } from "../hooks/useLoadError";
-import { StatusBadge } from "../components/StatusBadge";
-import { REQUEST_POLL_MS, REQUEST_STATUS } from "../constants";
-import { UPDATE_APP, UpdateFeature } from "../features";
-import { createRequest, getSchedule, listRequests } from "../services/updateService";
-import type { PatternRequestItem, ScheduleStatus } from "../types/deploy";
-import { isCliRequest, requesterLabel } from "../utils/cause";
+import { getSchedule, listLogs, listRequests } from "../services/updateService";
+import type { LogItem, PatternRequestItem, ScheduleStatus } from "../types/deploy";
+import { logCause, requesterLabel } from "../utils/cause";
+import { diffInputs, photonChange } from "../utils/inputsDiff";
+import { shortTime } from "../utils/time";
 
-const PAGE_SIZE = 20;
+/** 패턴 카드(머리 44 + 시각 줄 52 + 마지막 요청 줄 40 + 테두리) · 카드 사이 · 표 카드(테두리 · 머리 띠 · 표 머리 · 아래 줄) · 머리 띠 · 바닥글 · 본문 여백 */
+const OVERHEAD =
+  LAYOUT.HEADER_H + LAYOUT.FOOTER_H + LAYOUT.MAIN_PAD_Y + (44 + 52 + 40 + 2) + 16 +
+  LAYOUT.TABLE_BLOCK_BORDER_Y + 44 + TABLE_THEAD_H + LAYOUT.PAGINATION_H;
 
-function short(t: string | null) {
-  return t ? t.slice(5, 16) : "-";
-}
-
-/** 배포 현황 오른쪽 — 패턴: 정기 배포 시각 · 패턴 수동 요청. */
+/** 배포 현황 오른쪽 — 패턴: 정기 배포 시각 · 마지막 빌드 요청 · 최근 패턴 배포. 보기만 한다(요청은 패턴 빌드 화면). */
 export function PatternPanel() {
   const { theme } = useThemeStore();
   const c = theme.colors;
-  const { can } = useFeatures(UPDATE_APP);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
+  const size = useFixedPageSize({ overhead: OVERHEAD, rowHeight: TABLE_ROW_H, minSize: 3 });
   const [schedule, setSchedule] = useState<ScheduleStatus | null>(null);
-  useEffect(() => {
+  const [last, setLast] = useState<PatternRequestItem | null>(null);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [logs, setLogs] = useState<LogItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { error: loadError, track } = useLoadError();
+
+  const load = useCallback(() => {
     getSchedule()
       .then(setSchedule)
       .catch(() => setSchedule(null));
-  }, [reloadKey]);
-  const { error: loadError, track } = useLoadError();
+    listRequests(undefined, undefined, 1)
+      .then((p) => {
+        setLast(p.items[0] ?? null);
+        setActiveId(p.active_id);
+      })
+      .catch(() => {});
+    track(listLogs({ kind: "pattern" }, undefined, undefined, size))
+      .then((p) => setLogs(p.items))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [track, size]);
+  useEffect(load, [load]);
 
-  const fetcher = useCallback(
-    async (cursor: string | undefined, snap: number | undefined, size: number) => {
-      const page = await track(listRequests(cursor, snap, size));
-      setActiveId(page.active_id);
-      return page;
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [track],
-  );
-  const nav = usePagedNav<PatternRequestItem>({ fetcher, size: PAGE_SIZE });
-
-  // 진행 중인 요청 번호만 다시 읽는다 — 보고 있는 목록 페이지는 그대로 둔다
-  const refreshActive = useCallback(
-    () =>
-      listRequests(undefined, undefined, 1)
-        .then((p) => setActiveId(p.active_id))
-        .catch(() => {}),
-    [],
-  );
-
-  // 진행 중인 요청이 있는 동안만 15초마다 다시 읽는다.
-  // 1페이지(최근 요청)를 보고 있으면 목록째, 다른 페이지를 보고 있으면 그 페이지를 두고 진행 상태만.
-  const pageRef = useRef(nav.page);
-  pageRef.current = nav.page;
+  // 빌드 요청이 진행 중이면 15초마다 다시 읽는다(행은 유지 — 덮어쓰기만)
   useEffect(() => {
     if (activeId === null) return;
-    const t = window.setInterval(() => {
-      // 1페이지면 목록째 다시 읽되 기존 행은 유지(nav.refresh), 스케줄은 reloadKey 로
-      if (pageRef.current === 1) { void nav.refresh(); setReloadKey((k) => k + 1); }
-      else void refreshActive();
-    }, REQUEST_POLL_MS);
+    const t = window.setInterval(load, REQUEST_POLL_MS);
     return () => window.clearInterval(t);
-  }, [activeId, refreshActive, nav.refresh]);
+  }, [activeId, load]);
 
-  const columns: TableColumn<PatternRequestItem>[] = [
-    { key: "id", label: "#" },
+  const columns: TableColumn<LogItem>[] = [
+    { key: "logged_at", label: "시각", width: "104px", muted: true, render: (l) => shortTime(l.logged_at) },
     {
-      key: "requested_by",
-      label: "요청자",
-      render: (r) =>
-        isCliRequest(r.requested_by) ? (
-          <span title="156 에서 ptnbuild build 명령으로 돌린 빌드 — 웹 요청 아님" style={{ color: c.textMuted }}>
-            {requesterLabel(r.requested_by)}
-          </span>
-        ) : (
-          requesterLabel(r.requested_by)
-        ),
-    },
-    {
-      key: "status",
-      label: "상태",
-      render: (r) => (
-        <span
-          style={{ display: "inline-flex" }}
-          title={`빌드 시작 ${short(r.build_at)} · 배포 대기 ${short(r.ready_at)} · 배포 시작 ${short(r.deploy_at)}${r.runs ? ` · 회차 ${r.runs}` : ""}`}
-        >
-          <StatusBadge meta={REQUEST_STATUS[r.status]} />
+      key: "cause",
+      label: "계기",
+      render: (l) => (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
+          <Chip>{LOG_TRIGGER[l.trigger]}</Chip>
+          {l.trigger === 3 && <span style={{ fontSize: theme.fontSize.sm, color: c.textSecondary, overflow: "hidden", textOverflow: "ellipsis" }}>{logCause(l)}</span>}
         </span>
       ),
     },
-    { key: "created_at", label: "요청", render: (r) => short(r.created_at) },
-    { key: "done_at", label: "끝", render: (r) => short(r.done_at) },
     {
-      key: "message",
-      label: "사유",
-      render: (r) => (r.status === 6 && r.message ? <span style={{ color: c.danger }}>{r.message}</span> : "-"),
+      key: "photon",
+      label: "photon",
+      width: "128px",
+      render: (l) => {
+        const v = photonChange(diffInputs(l.inputs, l.prev_inputs, l.logged_at));
+        return v ? <span style={{ fontFamily: "monospace" }}>{v}</span> : <span style={{ color: c.textMuted }}>-</span>;
+      },
+    },
+    {
+      key: "result",
+      label: "결과",
+      width: "100px",
+      render: (l) => <StatusBadge meta={LOG_RESULT[l.result]} title={l.reason ?? undefined} />,
     },
   ];
 
+  const linkStyle = { color: c.primarySoftText, fontSize: theme.fontSize.sm, textDecoration: "none", whiteSpace: "nowrap" as const };
+
   return (
-    <Pane title="패턴" note="ptnbuild 빌드 · QC → postmark 배포" guide="update-pattern">
-      <div
-        style={{
-          display: "flex",
-          gap: "16px",
-          alignItems: "center",
-          flexWrap: "wrap",
-          padding: "14px 16px",
-          background: c.surface,
-          border: `1px solid ${c.border}`,
-          borderRadius: theme.radius.md,
-          boxShadow: theme.shadow.card,
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ flex: 1, minWidth: "260px", fontSize: theme.fontSize.base, color: c.text, lineHeight: 1.6 }}>
-          <b style={{ fontWeight: 600 }}>정기 배포</b>{" "}
-          <span style={{ fontFamily: "monospace" }} title="데몬 정책 NpPostmark.DEPLOY_TIME — 이 시각부터 30분 안에 하루 한 번">
-            {schedule?.deploy_time ?? "-"}
-          </span>
-          {schedule?.error && <span style={{ color: c.danger, fontSize: theme.fontSize.sm }}> ({schedule.error})</span>}
-          <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm }}>
-            {" "}
-            — 오늘 {schedule?.today_schedule_deployed_at ? `${schedule.today_schedule_deployed_at.slice(11, 16)} 배포함` : "아직 안 함"}
-          </span>
-          <br />
-          <span style={{ color: c.textMuted, fontSize: theme.fontSize.sm }}>
-            그날 바로 낼 패턴은 수동 요청 — ptnbuild 빌드 · QC 를 통과하면 postmark 가 배포합니다. 전량 예외 청크(EMPTY_CHUNK_FAIL)는
-            웹에서 넘기지 않습니다(156 에서 ptnbuild build --force).
-          </span>
+    <div style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0, minHeight: 0 }}>
+      <Panel label="패턴" guide="update-pattern">
+        <PanelHead title="패턴" note="ptnbuild 빌드 · QC → postmark 배포" />
+        <div style={{ height: "52px", display: "flex", alignItems: "center", padding: "0 16px" }}>
+          <ScheduleLine schedule={schedule} />
         </div>
-        {can(UpdateFeature.PATTERN_REQUEST) && (
-          <Button data-guide="update-request" type="button" onClick={() => setConfirmOpen(true)} disabled={activeId !== null}>
-            빌드 · 배포 요청
-          </Button>
-        )}
-        {activeId !== null && (
-          <span role="status" style={{ width: "100%", fontSize: theme.fontSize.sm, color: c.warning }}>
-            요청 #{activeId} 진행 중 — 끝날 때까지 새 요청을 받지 않습니다. (15초마다 새로 읽음)
+        <div
+          style={{
+            height: "40px",
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "0 16px 6px",
+            fontSize: theme.fontSize.sm,
+            color: c.textSecondary,
+            whiteSpace: "nowrap",
+            minWidth: 0,
+          }}
+        >
+          {last ? (
+            <>
+              {activeId !== null ? "빌드 · 배포 요청" : "마지막 빌드 · 배포 요청"} #{last.id}
+              <StatusBadge meta={REQUEST_STATUS[last.status]} />
+              <span style={{ color: c.textMuted, overflow: "hidden", textOverflow: "ellipsis" }}>
+                {shortTime(last.done_at ?? last.created_at)} · {requesterLabel(last.requested_by)}
+              </span>
+            </>
+          ) : (
+            <span style={{ color: c.textMuted }}>빌드 · 배포 요청이 아직 없습니다</span>
+          )}
+          <Link to="/pattern-build" style={{ ...linkStyle, marginLeft: "auto" }}>
+            패턴 빌드 화면 ›
+          </Link>
+        </div>
+      </Panel>
+      <PagedTable
+        guide="update-recent"
+        dense
+        nav={staticNav(logs, loading)}
+        columns={columns}
+        rowKey={(l) => l.id}
+        empty="패턴 배포 기록이 없습니다."
+        error={loadError}
+        onRetry={load}
+        toolbar={<PanelHead title="최근 패턴 배포" note="정기 · 수동 — 배포 기록의 패턴 탭과 같은 목록" />}
+        summary={
+          <span>
+            최근 <b style={{ color: c.text, fontWeight: 600 }}>{logs.length}</b>건
           </span>
-        )}
-      </div>
-      <PagedTable nav={nav} columns={columns} rowKey={(r) => r.id} empty="요청이 없습니다." error={loadError} />
-      <ConfirmModal
-        isOpen={confirmOpen}
-        title="패턴 빌드 · 배포 요청"
-        confirmLabel="요청"
-        onClose={() => setConfirmOpen(false)}
-        onConfirm={async () => {
-          try {
-            await createRequest();
-          } catch (e) {
-            // 그 사이 다른 사람이 요청했으면(409) 진행 중 번호를 다시 읽어 버튼을 막는다
-            void refreshActive();
-            throw e;
-          }
-          nav.reset();                    // 새 요청이 1페이지 맨 위에 오도록 첫 페이지로
-          setReloadKey((k) => k + 1);     // 스케줄 다시 읽기
-        }}
-      >
-        지금 패턴을 빌드하고 QC 를 통과하면 바로 배포합니다.
-      </ConfirmModal>
-    </Pane>
+        }
+        footerExtra={
+          <Link to="/logs" style={linkStyle}>
+            배포 기록에서 전체 보기 ›
+          </Link>
+        }
+      />
+    </div>
   );
 }

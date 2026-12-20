@@ -19,6 +19,10 @@ const svg = (children: JSX.Element[]) => (
 );
 
 const signalIcon = svg([<polyline key="a" points="22 12 18 12 15 21 9 3 6 12 2 12" />]);
+const buildIcon = svg([
+  <path key="a" d="M15 12l-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9" />,
+  <path key="b" d="M17.6 15 22 10.6l-6.6-6.6a3 3 0 0 0-4.2 0L10 5.2l4.6 4.6" />,
+]);
 const logIcon = svg([
   <circle key="a" cx="12" cy="12" r="10" />,
   <polyline key="b" points="12 6 12 12 16 14" />,
@@ -52,6 +56,7 @@ export function useUpdateNavItems(): SidebarItem[] {
         icon: signalIcon,
         children: [
           { label: "배포 현황", to: "/status", icon: signalIcon },
+          { label: "패턴 빌드", to: "/pattern-build", icon: buildIcon },
           { label: "배포 기록", to: "/logs", icon: logIcon },
         ],
       },

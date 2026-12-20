@@ -1,10 +1,7 @@
-/** 상태값 숫자 → 화면 라벨 · 색. 숫자 뜻은 iRMS_DB irms-db/ddl/14-deploy.sql COMMENT 와 같다. */
-export type Tone = "info" | "warning" | "success" | "danger" | "muted";
+/** 상태값 숫자 → 화면 라벨 · 색. 숫자 뜻은 iRMS_DB irms-db/ddl/14-deploy.sql COMMENT 와 같다. 색은 common StatusBadge tone. */
+import type { StatusMeta } from "@common/components/StatusBadge";
 
-export interface StatusMeta {
-  label: string;
-  tone: Tone;
-}
+export type { StatusMeta };
 
 export const SIGNAL_STATUS: Record<number, StatusMeta> = {
   1: { label: "READY", tone: "info" },
@@ -13,7 +10,8 @@ export const SIGNAL_STATUS: Record<number, StatusMeta> = {
   4: { label: "FAILED", tone: "danger" },
 };
 
-export const FIRST_BADGE: StatusMeta = { label: "FIRST", tone: "muted" };
+/** FIRST 는 상태가 아니라 구분 — 회색 꼬리표(common Chip) */
+export const FIRST_LABEL = "FIRST";
 export const FIRST_TITLE = "QC 도입 전 태그로 처음 배포한 기록 (postmark 가 GitLab 최신 태그로 배포)";
 
 export const REQUEST_STATUS: Record<number, StatusMeta> = {
@@ -25,10 +23,11 @@ export const REQUEST_STATUS: Record<number, StatusMeta> = {
   6: { label: "실패", tone: "danger" },
 };
 
-export const LOG_TRIGGER: Record<number, StatusMeta> = {
-  1: { label: "정시", tone: "muted" },
-  2: { label: "시그널", tone: "info" },
-  3: { label: "수동", tone: "warning" },
+/** 배포 기록 계기 — 상태가 아니라 구분이라 회색 꼬리표 */
+export const LOG_TRIGGER: Record<number, string> = {
+  1: "정시",
+  2: "시그널",
+  3: "수동",
 };
 
 export const LOG_RESULT: Record<number, StatusMeta> = {
